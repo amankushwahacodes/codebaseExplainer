@@ -1,0 +1,7 @@
+{
+  "ignore": [
+    "temp-repos/*",
+    "node_modules/*",
+    ".git/*"
+  ]
+}

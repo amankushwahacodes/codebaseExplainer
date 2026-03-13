@@ -3,8 +3,8 @@ import express from "express";
 import cors from "cors";
 
 import connectDb from "./utils/db.js";
-
 import repoRoutes from "./routes/repoRoutes.js";
+import "./queue/worker.js";
 
 const app = express();
 

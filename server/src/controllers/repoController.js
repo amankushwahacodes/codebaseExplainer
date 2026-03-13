@@ -1,26 +1,23 @@
 import axios from "axios";
-import fs from "fs";
 import Repo from "../models/repoModel.js";
-import { cloneRepo } from "../services/repoCloner.js";
-import { scanRepo } from "../services/repoScanner.js";
-import {
-  analyzeHubs,
-  analyzeClusters,
-  analyzeArchitecture,
-} from "../services/aiAnalyzer.js";
+import { repoQueue } from "../queue/queue.js";
+import { chatWithRepo } from "../services/chatService.js";
 
 // ── Cache Check ───────────────────────────────────────────────────────────────
 
 const getCached = async (repoUrl) => {
-  const cached = await Repo.findOne({ repoUrl, status: "completed" });
+  const cached = await Repo.findOne({
+    repoUrl,
+    status: "completed",
+    hubAnalysis: { $exists: true, $ne: [] },
+    architecture: { $exists: true, $ne: {} },
+  });
   return cached || null;
 };
 
-// ── Main Controller ───────────────────────────────────────────────────────────
+// ── Analyze Repo ──────────────────────────────────────────────────────────────
 
 export const analyzeRepo = async (req, res) => {
-  let repoPath = null;
-
   try {
     const { repoUrl } = req.body;
 
@@ -28,7 +25,6 @@ export const analyzeRepo = async (req, res) => {
       return res.status(400).json({ message: "Repository URL is required" });
     }
 
-    // ── Validate URL ─────────────────────────────────────────────────────────
     if (!repoUrl.startsWith("https://github.com/")) {
       return res
         .status(400)
@@ -43,16 +39,16 @@ export const analyzeRepo = async (req, res) => {
       return res.status(400).json({ message: "Invalid GitHub URL format" });
     }
 
-    // ── Cache Check ──────────────────────────────────────────────────────────
+    // ── Cache check ──────────────────────────────────────────────────────────
     console.log("Checking cache...");
     const cached = await getCached(repoUrl);
 
     if (cached) {
-      console.log("Cache hit — returning stored result");
-      return res.json({ cached: true, ...cached.toObject() });
+      console.log("Cache hit!");
+      return res.json({ cached: true, status: "completed", result: cached });
     }
 
-    // ── GitHub Metadata ──────────────────────────────────────────────────────
+    // ── GitHub metadata ──────────────────────────────────────────────────────
     console.log("Fetching repo metadata...");
 
     const githubRes = await axios.get(
@@ -76,68 +72,147 @@ export const analyzeRepo = async (req, res) => {
       architecture: {},
     });
 
-    // ── Clone ────────────────────────────────────────────────────────────────
-    console.log("Cloning repository...");
-    const folderName = `${repo}-${Date.now()}`;
-    repoPath = await cloneRepo(repoUrl, folderName);
-    console.log("Cloned at:", repoPath);
-
-    // ── Static Analysis (free, no AI) ────────────────────────────────────────
-    console.log("Running static analysis...");
-    const { files, hubs, grouped, graph, totalScanned, totalSelected } =
-      await scanRepo(repoPath);
-    console.log(
-      `Scanned: ${totalScanned} | Selected: ${totalSelected} | Hubs: ${hubs.length}`,
-    );
-
-    // ── AI Call 1: Hubs ──────────────────────────────────────────────────────
-    console.log("AI Call 1/3 — analyzing hubs...");
-    const hubAnalysis = await analyzeHubs(hubs);
-
-    // ── AI Call 2: Clusters ──────────────────────────────────────────────────
-    console.log("AI Call 2/3 — analyzing clusters...");
-    const clusterAnalysis = await analyzeClusters(grouped);
-
-    // ── AI Call 3: Architecture ──────────────────────────────────────────────
-    console.log("AI Call 3/3 — generating architecture...");
-    const architecture = await analyzeArchitecture(
-      hubAnalysis,
-      clusterAnalysis,
-      graph,
-    );
-
-    // ── Save completed result ────────────────────────────────────────────────
-    await Repo.findByIdAndUpdate(newRepo._id, {
-      status: "completed",
-      hubAnalysis,
-      clusterAnalysis,
-      architecture,
-      stats: { totalScanned, totalSelected },
+    // ── Add job to queue ─────────────────────────────────────────────────────
+    const job = await repoQueue.add("analyze", {
+      repoUrl,
+      repoId: newRepo._id.toString(),
     });
 
-    console.log("Analysis complete!");
+    console.log("Job queued:", job.id);
 
-    // ── Respond ──────────────────────────────────────────────────────────────
+    // ── Return instantly ─────────────────────────────────────────────────────
     res.json({
-      cached: false,
-      repo: newRepo,
-      stats: { totalScanned, totalSelected },
-      hubAnalysis,
-      clusterAnalysis,
-      architecture,
+      message: "Analysis started",
+      jobId: job.id,
+      repoId: newRepo._id,
+      status: "pending",
     });
   } catch (err) {
     console.error("Controller error:", err);
     res
       .status(500)
-      .json({ message: "Repo analysis failed", error: err.message });
-  } finally {
-    // ── Cleanup ──────────────────────────────────────────────────────────────
-    if (repoPath) {
-      fs.rm(repoPath, { recursive: true, force: true }, (err) => {
-        if (err) console.error("Cleanup failed:", err.message);
-        else console.log("Cleaned up:", repoPath);
+      .json({ message: "Failed to queue analysis", error: err.message });
+  }
+};
+
+// ── Get Result ────────────────────────────────────────────────────────────────
+
+export const getResult = async (req, res) => {
+  try {
+    const { jobId } = req.params;
+
+    const job = await repoQueue.getJob(jobId);
+
+    if (!job) {
+      return res.status(404).json({ message: "Job not found" });
+    }
+
+    const state = await job.getState();
+
+    // still processing
+    if (state === "active" || state === "waiting") {
+      return res.json({ status: "processing", jobId });
+    }
+
+    // failed
+    if (state === "failed") {
+      return res.json({ status: "failed", error: job.failedReason });
+    }
+
+    // completed — fetch from DB
+    if (state === "completed") {
+      const result = await Repo.findById(job.data.repoId);
+      return res.json({ status: "completed", result });
+    }
+
+    res.json({ status: state, jobId });
+  } catch (err) {
+    console.error("Result error:", err);
+    res
+      .status(500)
+      .json({ message: "Failed to get result", error: err.message });
+  }
+};
+
+export const getStatus = async (req, res) => {
+  try {
+    const { jobId } = req.params;
+
+    const job = await repoQueue.getJob(jobId);
+
+    if (!job) {
+      return res.status(404).json({ message: "Job not found" });
+    }
+
+    const state = await job.getState();
+    const progress = job.progress || { percent: 0, stage: "Waiting to start" };
+
+    // waiting or active
+    if (state === "waiting" || state === "active") {
+      return res.json({
+        status: "processing",
+        progress: progress.percent,
+        stage: progress.stage,
       });
     }
+
+    // failed
+    if (state === "failed") {
+      return res.json({
+        status: "failed",
+        progress: 0,
+        stage: "Analysis failed",
+        error: job.failedReason,
+      });
+    }
+
+    // completed — return full result from DB
+    if (state === "completed") {
+      const result = await Repo.findById(job.data.repoId);
+      return res.json({
+        status: "completed",
+        progress: 100,
+        stage: "Completed",
+        result,
+      });
+    }
+
+    res.json({ status: state, progress: 0, stage: "Unknown" });
+  } catch (err) {
+    console.error("Status error:", err);
+    res
+      .status(500)
+      .json({ message: "Failed to get status", error: err.message });
+  }
+};
+
+export const chatRepo = async (req, res) => {
+  try {
+    const { repoId, question, history = [] } = req.body; // 👈 add history
+
+    if (!repoId || !question) {
+      return res
+        .status(400)
+        .json({ message: "repoId and question are required" });
+    }
+
+    const repo = await Repo.findById(repoId);
+
+    if (!repo) {
+      return res.status(404).json({ message: "Repo not found" });
+    }
+
+    if (repo.status !== "completed") {
+      return res
+        .status(400)
+        .json({ message: "Repo analysis not completed yet" });
+    }
+
+    const response = await chatWithRepo(repo, question, history); // 👈 pass history
+
+    res.json(response);
+  } catch (err) {
+    console.error("Chat error:", err);
+    res.status(500).json({ message: "Chat failed", error: err.message });
   }
 };

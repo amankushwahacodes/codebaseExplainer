@@ -9,64 +9,137 @@ export default function HomePage({ onAnalyze }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  const handleSubmit = async () => {
-    if (!url.trim()) return;
-    if (!url.startsWith("https://github.com/")) {
-      setError("Please enter a valid GitHub URL");
-      return;
-    }
+ const handleSubmit = async () => {
+   if (!url.trim()) return;
+   if (!url.startsWith("https://github.com/")) {
+     setError("Please enter a valid GitHub URL");
+     return;
+   }
+   setError("");
+   setLoading(true);
+   try {
+     const res = await axios.post(`${API}/analyze`, { repoUrl: url });
 
-    setError("");
-    setLoading(true);
-
-    try {
-      const res = await axios.post(`${API}/analyze`, { repoUrl: url });
-      onAnalyze({ jobId: res.data.jobId, repoId: res.data.repoId });
-    } catch (err) {
-      setError(err.response?.data?.message || "Something went wrong");
-    } finally {
-      setLoading(false);
-    }
-  };
+     if (res.data.cached) {
+       onAnalyze({
+         cached: true,
+         result: res.data.result,
+         repoId: res.data.result._id,
+       });
+     } else {
+       onAnalyze({ jobId: res.data.jobId, repoId: res.data.repoId });
+     }
+   } catch (err) {
+     setError(err.response?.data?.message || "Something went wrong");
+   } finally {
+     setLoading(false);
+   }
+ };
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-4">
-      {/* Header */}
-      <div className="text-center mb-12">
-        <h1 className="text-5xl font-bold mb-4 bg-gradient-to-r from-blue-500 to-purple-600 bg-clip-text text-transparent">
+    <div
+      style={{
+        minHeight: "100vh",
+        background: "#0d1117",
+        display: "flex",
+        flexDirection: "column",
+        alignItems: "center",
+        justifyContent: "center",
+        padding: "40px 20px",
+        fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+      }}
+    >
+      {/* Logo */}
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: "10px",
+          marginBottom: "12px",
+        }}
+      >
+        <div
+          style={{
+            width: "28px",
+            height: "28px",
+            background: "#388bfd",
+            borderRadius: "6px",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+          }}
+        >
+          <svg width="16" height="16" viewBox="0 0 12 12" fill="white">
+            <path d="M2 2h3v3H2zm5 0h3v3H7zm-5 5h3v3H2zm5 0h3v3H7z" />
+          </svg>
+        </div>
+        <span style={{ color: "#e6edf3", fontSize: "22px", fontWeight: "500" }}>
           RepoMind
-        </h1>
-        <p className="text-gray-500 dark:text-gray-400 text-lg">
-          Understand any GitHub repository instantly
-        </p>
+        </span>
       </div>
 
+      <p style={{ color: "#8b949e", fontSize: "14px", marginBottom: "40px" }}>
+        Understand any GitHub repository instantly
+      </p>
+
       {/* Input */}
-      <div className="w-full max-w-2xl">
-        <div className="flex gap-2">
+      <div style={{ width: "100%", maxWidth: "580px" }}>
+        <div style={{ display: "flex", gap: "8px" }}>
           <input
             type="text"
             value={url}
             onChange={(e) => setUrl(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleSubmit()}
             placeholder="https://github.com/owner/repo"
-            className="flex-1 px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+            style={{
+              flex: 1,
+              background: "#161b22",
+              border: "0.5px solid #30363d",
+              color: "#e6edf3",
+              fontSize: "13px",
+              padding: "10px 14px",
+              borderRadius: "6px",
+              fontFamily:
+                "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+              outline: "none",
+            }}
           />
           <button
             onClick={handleSubmit}
             disabled={loading}
-            className="px-6 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl font-medium transition-colors"
+            style={{
+              background: loading ? "#1a3329" : "#238636",
+              border: "0.5px solid #2ea043",
+              color: "#fff",
+              fontSize: "13px",
+              padding: "10px 20px",
+              borderRadius: "6px",
+              cursor: loading ? "not-allowed" : "pointer",
+              whiteSpace: "nowrap",
+              opacity: loading ? 0.7 : 1,
+            }}
           >
-            {loading ? "Starting..." : "Analyze"}
+            {loading ? "Starting..." : "Analyze →"}
           </button>
         </div>
 
-        {/* Error */}
-        {error && <p className="mt-3 text-red-500 text-sm">{error}</p>}
+        {error && (
+          <p style={{ color: "#f85149", fontSize: "12px", marginTop: "8px" }}>
+            {error}
+          </p>
+        )}
 
         {/* Example repos */}
-        <div className="mt-6 flex flex-wrap gap-2">
-          <span className="text-sm text-gray-400">Try:</span>
+        <div
+          style={{
+            marginTop: "12px",
+            display: "flex",
+            alignItems: "center",
+            gap: "8px",
+            flexWrap: "wrap",
+          }}
+        >
+          <span style={{ color: "#8b949e", fontSize: "12px" }}>Try:</span>
           {[
             "https://github.com/expressjs/express",
             "https://github.com/amankushwahacodes/Travel-list",
@@ -74,41 +147,61 @@ export default function HomePage({ onAnalyze }) {
             <button
               key={repo}
               onClick={() => setUrl(repo)}
-              className="text-sm text-blue-500 hover:underline"
+              style={{
+                background: "none",
+                border: "none",
+                color: "#58a6ff",
+                fontSize: "12px",
+                cursor: "pointer",
+                padding: 0,
+              }}
             >
-              {repo.split("/").slice(-1)[0]}
+              {repo.split("/").pop()}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Features */}
-      <div className="mt-20 grid grid-cols-1 sm:grid-cols-3 gap-6 max-w-3xl w-full">
+      {/* Feature cards */}
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(3, 1fr)",
+          gap: "10px",
+          maxWidth: "580px",
+          width: "100%",
+          marginTop: "48px",
+        }}
+      >
         {[
-          {
-            icon: "🔍",
-            title: "Smart Analysis",
-            desc: "Dependency graph + hub detection",
-          },
-          {
-            icon: "⚡",
-            title: "3 AI Calls Only",
-            desc: "Fast, cheap, no rate limits",
-          },
-          {
-            icon: "💬",
-            title: "Ask Anything",
-            desc: "Chat with your codebase",
-          },
+          { label: "Analysis", val: "Dependency graph + hub detection" },
+          { label: "AI calls", val: "3 total — fast & cheap" },
+          { label: "Chat", val: "Ask anything about the code" },
         ].map((f) => (
           <div
-            key={f.title}
-            className="p-5 rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50 dark:bg-gray-900 text-center"
+            key={f.label}
+            style={{
+              background: "#161b22",
+              border: "0.5px solid #30363d",
+              borderRadius: "8px",
+              padding: "14px 16px",
+            }}
           >
-            <div className="text-3xl mb-2">{f.icon}</div>
-            <div className="font-semibold mb-1">{f.title}</div>
-            <div className="text-sm text-gray-500 dark:text-gray-400">
-              {f.desc}
+            <div
+              style={{
+                color: "#8b949e",
+                fontSize: "10px",
+                textTransform: "uppercase",
+                letterSpacing: "0.5px",
+                marginBottom: "6px",
+              }}
+            >
+              {f.label}
+            </div>
+            <div
+              style={{ color: "#e6edf3", fontSize: "12px", lineHeight: "1.5" }}
+            >
+              {f.val}
             </div>
           </div>
         ))}

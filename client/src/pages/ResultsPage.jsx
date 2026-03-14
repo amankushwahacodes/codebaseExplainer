@@ -1,21 +1,46 @@
 // src/pages/ResultsPage.jsx
 import { useState } from "react";
 import axios from "axios";
+import GraphTab from "../components/GraphTab";
 
 const API = "http://localhost:5000/api/repos";
 
-const ROLE_COLORS = {
-  entry_point:
-    "bg-green-100 text-green-700 dark:bg-green-900 dark:text-green-300",
-  controller: "bg-blue-100 text-blue-700 dark:bg-blue-900 dark:text-blue-300",
-  service:
-    "bg-purple-100 text-purple-700 dark:bg-purple-900 dark:text-purple-300",
-  model:
-    "bg-yellow-100 text-yellow-700 dark:bg-yellow-900 dark:text-yellow-300",
-  router:
-    "bg-orange-100 text-orange-700 dark:bg-orange-900 dark:text-orange-300",
-  utility: "bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300",
-  config: "bg-red-100 text-red-700 dark:bg-red-900 dark:text-red-300",
+const ROLE_STYLES = {
+  entry_point: {
+    background: "#1a3329",
+    color: "#3fb950",
+    border: "0.5px solid #2ea043",
+  },
+  controller: {
+    background: "#1c2d3e",
+    color: "#58a6ff",
+    border: "0.5px solid #388bfd",
+  },
+  service: {
+    background: "#2a1f3e",
+    color: "#d2a8ff",
+    border: "0.5px solid #8957e5",
+  },
+  model: {
+    background: "#282118",
+    color: "#d29922",
+    border: "0.5px solid #9e6a03",
+  },
+  router: {
+    background: "#2d1c1c",
+    color: "#ffa198",
+    border: "0.5px solid #da3633",
+  },
+  utility: {
+    background: "#1c2128",
+    color: "#8b949e",
+    border: "0.5px solid #30363d",
+  },
+  config: {
+    background: "#2d1c1c",
+    color: "#ffa198",
+    border: "0.5px solid #da3633",
+  },
 };
 
 export default function ResultsPage({ result, repoId, onBack }) {
@@ -29,21 +54,18 @@ export default function ResultsPage({ result, repoId, onBack }) {
   const clusters = result?.clusterAnalysis || [];
 
   const handleChat = async () => {
-    if (!question.trim()) return;
-
+    if (!question.trim() || chatLoading) return;
     const userMsg = { role: "user", content: question };
     const newHistory = [...history, userMsg];
     setHistory(newHistory);
     setQuestion("");
     setChatLoading(true);
-
     try {
       const res = await axios.post(`${API}/chat`, {
         repoId,
         question,
         history: history.slice(-3),
       });
-
       setHistory([
         ...newHistory,
         {
@@ -52,121 +74,325 @@ export default function ResultsPage({ result, repoId, onBack }) {
           relevantFiles: res.data.relevantFiles,
         },
       ]);
-    } catch (err) {
+    } catch {
       setHistory([
         ...newHistory,
-        {
-          role: "assistant",
-          content: "Sorry, chat failed. Please try again.",
-        },
+        { role: "assistant", content: "Chat failed. Please try again." },
       ]);
     } finally {
       setChatLoading(false);
     }
   };
 
+  const s = { fontFamily: "var(--font-mono, monospace)" };
+
   return (
-    <div className="min-h-screen flex flex-col">
-      {/* Header */}
-      <div className="border-b border-gray-200 dark:border-gray-800 px-6 py-4 flex items-center justify-between">
-        <div className="flex items-center gap-4">
+    <div
+      style={{
+        ...s,
+        minHeight: "100vh",
+        background: "#0d1117",
+        display: "flex",
+        flexDirection: "column",
+      }}
+    >
+      {/* Nav */}
+      <div
+        style={{
+          background: "#161b22",
+          borderBottom: "0.5px solid #30363d",
+          padding: "12px 20px",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "space-between",
+        }}
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "16px" }}>
           <button
             onClick={onBack}
-            className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200"
+            style={{
+              background: "none",
+              border: "none",
+              color: "#8b949e",
+              cursor: "pointer",
+              fontSize: "13px",
+            }}
           >
-            ← Back
+            ← back
           </button>
           <div>
-            <h1 className="font-bold text-lg">{result?.name}</h1>
-            <p className="text-sm text-gray-500 dark:text-gray-400">
+            <div
+              style={{ color: "#e6edf3", fontSize: "14px", fontWeight: "500" }}
+            >
+              {result?.name}
+            </div>
+            <div style={{ color: "#8b949e", fontSize: "12px" }}>
               {result?.description}
-            </p>
+            </div>
           </div>
         </div>
-        <div className="flex items-center gap-2 text-sm text-gray-500">
-          <span>⭐ {result?.stars}</span>
-          <span className="px-2 py-1 rounded bg-gray-100 dark:bg-gray-800">
+        <div style={{ display: "flex", gap: "8px", alignItems: "center" }}>
+          <span style={{ color: "#8b949e", fontSize: "12px" }}>
+            ★ {result?.stars}
+          </span>
+          <span
+            style={{
+              background: "#21262d",
+              border: "0.5px solid #30363d",
+              color: "#8b949e",
+              fontSize: "11px",
+              padding: "3px 8px",
+              borderRadius: "20px",
+            }}
+          >
             {result?.language}
           </span>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="border-b border-gray-200 dark:border-gray-800 px-6">
-        <div className="flex gap-6">
-          {["architecture", "files", "chat"].map((t) => (
-            <button
-              key={t}
-              onClick={() => setTab(t)}
-              className={`py-3 text-sm font-medium border-b-2 transition-colors capitalize
-                ${
-                  tab === t
-                    ? "border-blue-500 text-blue-600 dark:text-blue-400"
-                    : "border-transparent text-gray-500 hover:text-gray-700 dark:hover:text-gray-300"
-                }`}
-            >
-              {t === "architecture"
-                ? "🏗 Architecture"
-                : t === "files"
-                  ? "📁 Files"
-                  : "💬 Chat"}
-            </button>
-          ))}
-        </div>
+      <div
+        style={{
+          background: "#161b22",
+          borderBottom: "0.5px solid #30363d",
+          display: "flex",
+          padding: "0 20px",
+        }}
+      >
+        {[
+          { id: "architecture", label: "Architecture" },
+          { id: "files", label: "Files" },
+          { id: "chat", label: "Chat" },
+          { id: "graph", label: "Graph" },
+          ,
+        ].map((t) => (
+          <button
+            key={t.id}
+            onClick={() => setTab(t.id)}
+            style={{
+              background: "none",
+              border: "none",
+              borderBottom: `2px solid ${tab === t.id ? "#f78166" : "transparent"}`,
+              color: tab === t.id ? "#e6edf3" : "#8b949e",
+              fontSize: "13px",
+              padding: "12px 16px",
+              cursor: "pointer",
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
       </div>
 
-      {/* Tab Content */}
-      <div className="flex-1 overflow-auto p-6 max-w-4xl w-full mx-auto">
-        {/* Architecture Tab */}
+      {/* Content */}
+      <div
+        style={{
+          flex: 1,
+          overflowY: "auto",
+          padding: "20px",
+          maxWidth: "860px",
+          width: "100%",
+          margin: "0 auto",
+        }}
+      >
+        {/* ── Architecture tab ── */}
         {tab === "architecture" && (
-          <div className="space-y-6">
+          <div
+            style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+          >
+            {/* Stats row */}
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(4, 1fr)",
+                gap: "10px",
+              }}
+            >
+              {[
+                { label: "Project type", val: arch.projectType || "—" },
+                {
+                  label: "Files scanned",
+                  val: result?.stats?.totalScanned || "—",
+                },
+                { label: "Hubs detected", val: hubs.length || "—" },
+                { label: "Language", val: result?.language || "—" },
+              ].map((s) => (
+                <div
+                  key={s.label}
+                  style={{
+                    background: "#161b22",
+                    border: "0.5px solid #30363d",
+                    borderRadius: "6px",
+                    padding: "12px 14px",
+                  }}
+                >
+                  <div
+                    style={{
+                      color: "#8b949e",
+                      fontSize: "10px",
+                      textTransform: "uppercase",
+                      letterSpacing: "0.5px",
+                      marginBottom: "6px",
+                    }}
+                  >
+                    {s.label}
+                  </div>
+                  <div style={{ color: "#e6edf3", fontSize: "13px" }}>
+                    {s.val}
+                  </div>
+                </div>
+              ))}
+            </div>
+
             {/* Summary */}
-            <div className="p-5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900">
-              <h3 className="font-semibold mb-2">📋 Summary</h3>
-              <p className="text-gray-600 dark:text-gray-400 text-sm leading-relaxed">
+            <div
+              style={{
+                background: "#161b22",
+                border: "0.5px solid #30363d",
+                borderRadius: "8px",
+                padding: "16px",
+              }}
+            >
+              <div
+                style={{
+                  color: "#8b949e",
+                  fontSize: "10px",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.5px",
+                  marginBottom: "10px",
+                }}
+              >
+                Summary
+              </div>
+              <p
+                style={{
+                  color: "#c9d1d9",
+                  fontSize: "13px",
+                  lineHeight: "1.7",
+                }}
+              >
                 {arch.summary}
               </p>
-              <div className="mt-3 flex gap-2 flex-wrap">
-                <span className="px-2 py-1 rounded text-xs bg-blue-100 dark:bg-blue-900 text-blue-700 dark:text-blue-300">
-                  {arch.projectType}
-                </span>
+              <div
+                style={{
+                  marginTop: "10px",
+                  display: "flex",
+                  gap: "6px",
+                  flexWrap: "wrap",
+                }}
+              >
                 {(arch.entryPoints || []).map((e) => (
                   <span
                     key={e}
-                    className="px-2 py-1 rounded text-xs bg-green-100 dark:bg-green-900 text-green-700 dark:text-green-300"
+                    style={{
+                      background: "#1a3329",
+                      border: "0.5px solid #2ea043",
+                      color: "#3fb950",
+                      fontSize: "11px",
+                      padding: "2px 8px",
+                      borderRadius: "20px",
+                    }}
                   >
-                    Entry: {e}
+                    entry: {e}
                   </span>
                 ))}
               </div>
             </div>
 
-            {/* Data Flow */}
-            <div className="p-5 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900">
-              <h3 className="font-semibold mb-2">🔄 Data Flow</h3>
-              <p className="text-gray-600 dark:text-gray-400 text-sm leading-relaxed">
+            {/* Data flow */}
+            <div
+              style={{
+                background: "#161b22",
+                border: "0.5px solid #30363d",
+                borderRadius: "8px",
+                padding: "16px",
+              }}
+            >
+              <div
+                style={{
+                  color: "#8b949e",
+                  fontSize: "10px",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.5px",
+                  marginBottom: "10px",
+                }}
+              >
+                Data flow
+              </div>
+              <p
+                style={{
+                  color: "#c9d1d9",
+                  fontSize: "13px",
+                  lineHeight: "1.7",
+                }}
+              >
                 {arch.dataFlow}
               </p>
             </div>
 
             {/* Layers */}
             <div>
-              <h3 className="font-semibold mb-3">🧱 Layers</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div
+                style={{
+                  color: "#8b949e",
+                  fontSize: "10px",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.5px",
+                  marginBottom: "10px",
+                }}
+              >
+                Layers
+              </div>
+              <div
+                style={{
+                  display: "grid",
+                  gridTemplateColumns: "1fr 1fr",
+                  gap: "10px",
+                }}
+              >
                 {(arch.layers || []).map((layer) => (
                   <div
                     key={layer.name}
-                    className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900"
+                    style={{
+                      background: "#161b22",
+                      border: "0.5px solid #30363d",
+                      borderRadius: "8px",
+                      padding: "14px",
+                    }}
                   >
-                    <div className="font-medium mb-1">{layer.name}</div>
-                    <div className="text-xs text-gray-500 dark:text-gray-400 mb-2">
+                    <div
+                      style={{
+                        color: "#e6edf3",
+                        fontSize: "13px",
+                        fontWeight: "500",
+                        marginBottom: "6px",
+                      }}
+                    >
+                      {layer.name}
+                    </div>
+                    <div
+                      style={{
+                        color: "#8b949e",
+                        fontSize: "12px",
+                        lineHeight: "1.6",
+                        marginBottom: "8px",
+                      }}
+                    >
                       {layer.responsibility}
                     </div>
-                    <div className="flex flex-wrap gap-1">
+                    <div
+                      style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}
+                    >
                       {(layer.folders || []).map((f) => (
                         <span
                           key={f}
-                          className="text-xs px-2 py-0.5 rounded bg-gray-200 dark:bg-gray-700"
+                          style={{
+                            background: "#21262d",
+                            color: "#8b949e",
+                            fontSize: "10px",
+                            padding: "2px 6px",
+                            borderRadius: "4px",
+                          }}
                         >
                           {f}
                         </span>
@@ -177,105 +403,255 @@ export default function ResultsPage({ result, repoId, onBack }) {
               </div>
             </div>
 
-            {/* Main Modules */}
+            {/* Main modules */}
             <div>
-              <h3 className="font-semibold mb-3">📦 Main Modules</h3>
-              <div className="space-y-2">
+              <div
+                style={{
+                  color: "#8b949e",
+                  fontSize: "10px",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.5px",
+                  marginBottom: "10px",
+                }}
+              >
+                Main modules
+              </div>
+              <div
+                style={{ display: "flex", flexDirection: "column", gap: "6px" }}
+              >
                 {(arch.mainModules || []).map((mod) => (
                   <div
                     key={mod.name}
-                    className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900"
+                    style={{
+                      background: "#161b22",
+                      border: "0.5px solid #30363d",
+                      borderRadius: "6px",
+                      padding: "12px 14px",
+                      display: "flex",
+                      alignItems: "flex-start",
+                      justifyContent: "space-between",
+                      gap: "12px",
+                    }}
                   >
-                    <div className="flex items-center justify-between mb-1">
-                      <span className="font-medium text-sm">{mod.name}</span>
-                      {(mod.dependsOn || []).length > 0 && (
-                        <span className="text-xs text-gray-400">
-                          depends on {mod.dependsOn.length} module
-                          {mod.dependsOn.length > 1 ? "s" : ""}
-                        </span>
-                      )}
-                    </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                      {mod.responsibility}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Files Tab */}
-        {tab === "files" && (
-          <div className="space-y-6">
-            <div>
-              <h3 className="font-semibold mb-3">🔥 Hub Files</h3>
-              <div className="space-y-2">
-                {hubs.map((hub) => (
-                  <div
-                    key={hub.file}
-                    className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900"
-                  >
-                    <div className="flex items-center gap-2 mb-1">
-                      <span className="font-mono text-sm">{hub.file}</span>
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded-full ${ROLE_COLORS[hub.role] || ROLE_COLORS.utility}`}
+                    <div>
+                      <div
+                        style={{
+                          color: "#58a6ff",
+                          fontSize: "12px",
+                          marginBottom: "4px",
+                        }}
                       >
-                        {hub.role}
-                      </span>
+                        {mod.name}
+                      </div>
+                      <div
+                        style={{
+                          color: "#8b949e",
+                          fontSize: "12px",
+                          lineHeight: "1.6",
+                        }}
+                      >
+                        {mod.responsibility}
+                      </div>
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
-                      {hub.purpose}
-                    </p>
-                    {(hub.keyExports || []).length > 0 && (
-                      <div className="mt-2 flex flex-wrap gap-1">
-                        {hub.keyExports.map((e) => (
-                          <span
-                            key={e}
-                            className="text-xs px-2 py-0.5 rounded bg-gray-200 dark:bg-gray-700 font-mono"
-                          >
-                            {e}
-                          </span>
-                        ))}
+                    {(mod.dependsOn || []).length > 0 && (
+                      <div
+                        style={{
+                          flexShrink: 0,
+                          color: "#484f58",
+                          fontSize: "11px",
+                        }}
+                      >
+                        {mod.dependsOn.length} dep
+                        {mod.dependsOn.length > 1 ? "s" : ""}
                       </div>
                     )}
                   </div>
                 ))}
               </div>
             </div>
-
-            {/* Clusters */}
+          </div>
+        )}
+        {/* ── Files tab ── */}
+        {tab === "files" && (
+          <div
+            style={{ display: "flex", flexDirection: "column", gap: "12px" }}
+          >
             <div>
-              <h3 className="font-semibold mb-3">📂 Folder Clusters</h3>
-              <div className="space-y-2">
+              <div
+                style={{
+                  color: "#8b949e",
+                  fontSize: "10px",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.5px",
+                  marginBottom: "10px",
+                }}
+              >
+                Hub files
+              </div>
+              <div
+                style={{ display: "flex", flexDirection: "column", gap: "6px" }}
+              >
+                {hubs.map((hub) => (
+                  <div
+                    key={hub.file}
+                    style={{
+                      background: "#161b22",
+                      border: "0.5px solid #30363d",
+                      borderRadius: "6px",
+                      padding: "12px 14px",
+                    }}
+                  >
+                    <div
+                      style={{
+                        display: "flex",
+                        alignItems: "center",
+                        gap: "8px",
+                        marginBottom: "6px",
+                      }}
+                    >
+                      <span style={{ color: "#58a6ff", fontSize: "12px" }}>
+                        {hub.file}
+                      </span>
+                      <span
+                        style={{
+                          fontSize: "10px",
+                          padding: "2px 7px",
+                          borderRadius: "20px",
+                          ...(ROLE_STYLES[hub.role] || ROLE_STYLES.utility),
+                        }}
+                      >
+                        {hub.role}
+                      </span>
+                    </div>
+                    <p
+                      style={{
+                        color: "#8b949e",
+                        fontSize: "12px",
+                        lineHeight: "1.6",
+                        marginBottom: "6px",
+                      }}
+                    >
+                      {hub.purpose}
+                    </p>
+                    <div
+                      style={{ display: "flex", flexWrap: "wrap", gap: "4px" }}
+                    >
+                      {(hub.keyExports || []).map((e) => (
+                        <span
+                          key={e}
+                          style={{
+                            background: "#21262d",
+                            color: "#8b949e",
+                            fontSize: "10px",
+                            padding: "2px 6px",
+                            borderRadius: "4px",
+                          }}
+                        >
+                          {e}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div>
+              <div
+                style={{
+                  color: "#8b949e",
+                  fontSize: "10px",
+                  textTransform: "uppercase",
+                  letterSpacing: "0.5px",
+                  marginBottom: "10px",
+                }}
+              >
+                Folder clusters
+              </div>
+              <div
+                style={{ display: "flex", flexDirection: "column", gap: "6px" }}
+              >
                 {clusters.map((cluster) => (
                   <div
                     key={cluster.folder}
-                    className="p-4 rounded-xl border border-gray-200 dark:border-gray-800 bg-gray-50 dark:bg-gray-900"
+                    style={{
+                      background: "#161b22",
+                      border: "0.5px solid #30363d",
+                      borderRadius: "6px",
+                      padding: "12px 14px",
+                    }}
                   >
-                    <div className="font-mono text-sm font-medium mb-1">
+                    <div
+                      style={{
+                        color: "#e6edf3",
+                        fontSize: "12px",
+                        marginBottom: "4px",
+                      }}
+                    >
                       {cluster.folder}/
                     </div>
-                    <p className="text-xs text-gray-500 dark:text-gray-400">
+                    <div style={{ color: "#8b949e", fontSize: "12px" }}>
                       {cluster.responsibility}
-                    </p>
+                    </div>
                   </div>
                 ))}
               </div>
             </div>
           </div>
         )}
-
-        {/* Chat Tab */}
+        {tab === "graph" && (
+          <div style={{ position: "relative" }}>
+            <div
+              style={{
+                color: "#8b949e",
+                fontSize: "10px",
+                textTransform: "uppercase",
+                letterSpacing: "0.5px",
+                marginBottom: "12px",
+              }}
+            >
+              Dependency graph
+            </div>
+            <GraphTab architecture={arch} hubAnalysis={hubs} />
+          </div>
+        )}
+        {/* ── Chat tab ── */}
         {tab === "chat" && (
-          <div className="flex flex-col h-full" style={{ minHeight: "60vh" }}>
-            {/* Messages */}
-            <div className="flex-1 space-y-4 mb-4 overflow-auto">
+          <div
+            style={{
+              display: "flex",
+              flexDirection: "column",
+              minHeight: "60vh",
+            }}
+          >
+            <div
+              style={{
+                flex: 1,
+                display: "flex",
+                flexDirection: "column",
+                gap: "10px",
+                marginBottom: "16px",
+              }}
+            >
               {history.length === 0 && (
-                <div className="text-center text-gray-400 mt-20">
-                  <div className="text-4xl mb-3">💬</div>
-                  <p className="text-sm">Ask anything about this codebase</p>
-                  <div className="mt-4 flex flex-wrap gap-2 justify-center">
+                <div style={{ textAlign: "center", paddingTop: "60px" }}>
+                  <div
+                    style={{
+                      color: "#484f58",
+                      fontSize: "13px",
+                      marginBottom: "16px",
+                    }}
+                  >
+                    Ask anything about this codebase
+                  </div>
+                  <div
+                    style={{
+                      display: "flex",
+                      flexWrap: "wrap",
+                      gap: "8px",
+                      justifyContent: "center",
+                    }}
+                  >
                     {[
                       "How does this project work?",
                       "What is the entry point?",
@@ -284,7 +660,15 @@ export default function ResultsPage({ result, repoId, onBack }) {
                       <button
                         key={q}
                         onClick={() => setQuestion(q)}
-                        className="text-xs px-3 py-1.5 rounded-full border border-gray-200 dark:border-gray-700 hover:border-blue-500 hover:text-blue-500 transition-colors"
+                        style={{
+                          background: "#161b22",
+                          border: "0.5px solid #30363d",
+                          color: "#8b949e",
+                          fontSize: "12px",
+                          padding: "6px 12px",
+                          borderRadius: "20px",
+                          cursor: "pointer",
+                        }}
                       >
                         {q}
                       </button>
@@ -296,23 +680,44 @@ export default function ResultsPage({ result, repoId, onBack }) {
               {history.map((msg, i) => (
                 <div
                   key={i}
-                  className={`flex ${msg.role === "user" ? "justify-end" : "justify-start"}`}
+                  style={{
+                    display: "flex",
+                    justifyContent:
+                      msg.role === "user" ? "flex-end" : "flex-start",
+                  }}
                 >
                   <div
-                    className={`max-w-lg px-4 py-3 rounded-2xl text-sm
-                    ${
-                      msg.role === "user"
-                        ? "bg-blue-600 text-white"
-                        : "bg-gray-100 dark:bg-gray-800 text-gray-900 dark:text-gray-100"
-                    }`}
+                    style={{
+                      maxWidth: "75%",
+                      padding: "10px 14px",
+                      borderRadius: "8px",
+                      fontSize: "13px",
+                      lineHeight: "1.6",
+                      background: msg.role === "user" ? "#1c2d3e" : "#161b22",
+                      border: `0.5px solid ${msg.role === "user" ? "#388bfd" : "#30363d"}`,
+                      color: msg.role === "user" ? "#cae8ff" : "#c9d1d9",
+                    }}
                   >
-                    <p className="leading-relaxed">{msg.content}</p>
+                    {msg.content}
                     {msg.relevantFiles && (
-                      <div className="mt-2 flex flex-wrap gap-1">
+                      <div
+                        style={{
+                          marginTop: "8px",
+                          display: "flex",
+                          flexWrap: "wrap",
+                          gap: "4px",
+                        }}
+                      >
                         {msg.relevantFiles.map((f) => (
                           <span
                             key={f}
-                            className="text-xs px-2 py-0.5 rounded bg-white/20 dark:bg-black/20 font-mono"
+                            style={{
+                              background: "#21262d",
+                              color: "#8b949e",
+                              fontSize: "10px",
+                              padding: "2px 6px",
+                              borderRadius: "4px",
+                            }}
                           >
                             {f.split("/").pop()}
                           </span>
@@ -324,16 +729,32 @@ export default function ResultsPage({ result, repoId, onBack }) {
               ))}
 
               {chatLoading && (
-                <div className="flex justify-start">
-                  <div className="px-4 py-3 rounded-2xl bg-gray-100 dark:bg-gray-800 text-sm text-gray-400">
-                    Thinking...
+                <div style={{ display: "flex", justifyContent: "flex-start" }}>
+                  <div
+                    style={{
+                      background: "#161b22",
+                      border: "0.5px solid #30363d",
+                      borderRadius: "8px",
+                      padding: "10px 14px",
+                      color: "#484f58",
+                      fontSize: "13px",
+                    }}
+                  >
+                    thinking...
                   </div>
                 </div>
               )}
             </div>
 
-            {/* Input */}
-            <div className="flex gap-2 pt-4 border-t border-gray-200 dark:border-gray-800">
+            {/* Chat input */}
+            <div
+              style={{
+                display: "flex",
+                gap: "8px",
+                paddingTop: "16px",
+                borderTop: "0.5px solid #30363d",
+              }}
+            >
               <input
                 type="text"
                 value={question}
@@ -342,12 +763,31 @@ export default function ResultsPage({ result, repoId, onBack }) {
                   e.key === "Enter" && !chatLoading && handleChat()
                 }
                 placeholder="Ask about this codebase..."
-                className="flex-1 px-4 py-3 rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 text-sm"
+                style={{
+                  flex: 1,
+                  background: "#161b22",
+                  border: "0.5px solid #30363d",
+                  color: "#e6edf3",
+                  fontSize: "13px",
+                  padding: "9px 14px",
+                  borderRadius: "6px",
+                  fontFamily: "var(--font-mono, monospace)",
+                  outline: "none",
+                }}
               />
               <button
                 onClick={handleChat}
                 disabled={chatLoading || !question.trim()}
-                className="px-5 py-3 bg-blue-600 hover:bg-blue-700 disabled:opacity-50 text-white rounded-xl font-medium transition-colors"
+                style={{
+                  background: "#1c2d3e",
+                  border: "0.5px solid #388bfd",
+                  color: "#58a6ff",
+                  fontSize: "13px",
+                  padding: "9px 18px",
+                  borderRadius: "6px",
+                  cursor: "pointer",
+                  opacity: chatLoading ? 0.5 : 1,
+                }}
               >
                 Send
               </button>

@@ -45,7 +45,7 @@ export const analyzeRepo = async (req, res) => {
 
     if (cached) {
       console.log("Cache hit!");
-      return res.json({ cached: true, status: "completed", result: cached });
+      return res.json({ cached: true, status: "completed", result: cached.toObject() });
     }
 
     // ── GitHub metadata ──────────────────────────────────────────────────────

@@ -4,90 +4,168 @@ import axios from "axios";
 
 const API = "http://localhost:5000/api/repos";
 
+const STAGES = [
+  { pct: 10, label: "Cloning repository" },
+  { pct: 30, label: "Static analysis" },
+  { pct: 60, label: "Analyzing hub files" },
+  { pct: 80, label: "Analyzing clusters" },
+  { pct: 90, label: "Generating architecture" },
+  { pct: 100, label: "Completed" },
+];
+
 export default function ProgressPage({ jobId, onComplete }) {
   const [progress, setProgress] = useState(0);
-  const [stage, setStage] = useState("Starting...");
+  const [stage, setStage] = useState("Waiting to start...");
   const [error, setError] = useState("");
 
-  useEffect(() => {
-    const interval = setInterval(async () => {
-      try {
-        const res = await axios.get(`${API}/status/${jobId}`);
-        const { status, progress, stage, result } = res.data;
+ useEffect(() => {
+   if (!jobId) return; // 👈 don't poll if no jobId (cache hit)
 
-        setProgress(progress || 0);
-        setStage(stage || "Processing...");
+   const interval = setInterval(async () => {
+     try {
+       const res = await axios.get(`${API}/status/${jobId}`);
+       const { status, progress, stage, result } = res.data;
 
-        if (status === "completed") {
-          clearInterval(interval);
-          setTimeout(() => onComplete(result), 500);
-        }
+       setProgress(progress || 0);
+       setStage(stage || "Processing...");
 
-        if (status === "failed") {
-          clearInterval(interval);
-          setError("Analysis failed. Please try again.");
-        }
-      } catch (err) {
-        clearInterval(interval);
-        setError("Lost connection to server.");
-      }
-    }, 2000);
+       if (status === "completed") {
+         clearInterval(interval);
+         setTimeout(() => onComplete(result), 500);
+       }
+       if (status === "failed") {
+         clearInterval(interval);
+         setError("Analysis failed. Please try again.");
+       }
+     } catch {
+       clearInterval(interval);
+       setError("Analysis failed. Please try again."); // 👈 consistent message
+     }
+   }, 2000);
 
-    return () => clearInterval(interval);
-  }, [jobId]);
+   return () => clearInterval(interval);
+ }, [jobId]);
 
   return (
-    <div className="min-h-screen flex flex-col items-center justify-center px-4">
-      <div className="w-full max-w-md text-center">
-        {/* Animated icon */}
-        <div className="text-6xl mb-8 animate-pulse">🔍</div>
-
-        <h2 className="text-2xl font-bold mb-2">Analyzing Repository</h2>
-        <p className="text-gray-500 dark:text-gray-400 mb-8 text-sm">{stage}</p>
+    <div
+      style={{
+        minHeight: "100vh",
+        background: "#0d1117",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",   
+        fontFamily: "-apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif",
+        padding: "40px 20px",
+      }}
+    >
+      <div style={{ width: "100%", maxWidth: "440px" }}>
+        {/* Header */}
+        <div style={{ marginBottom: "32px" }}>
+          <div
+            style={{
+              color: "#e6edf3",
+              fontSize: "18px",
+              fontWeight: "500",
+              marginBottom: "6px",
+            }}
+          >
+            Analyzing repository
+          </div>
+          <div style={{ color: "#8b949e", fontSize: "13px" }}>{stage}</div>
+        </div>
 
         {/* Progress bar */}
-        <div className="w-full bg-gray-200 dark:bg-gray-800 rounded-full h-3 mb-4">
+        <div
+          style={{
+            background: "#21262d",
+            borderRadius: "4px",
+            height: "4px",
+            marginBottom: "8px",
+            overflow: "hidden",
+          }}
+        >
           <div
-            className="bg-gradient-to-r from-blue-500 to-purple-600 h-3 rounded-full transition-all duration-700"
-            style={{ width: `${progress}%` }}
+            style={{
+              height: "100%",
+              background: "#238636",
+              borderRadius: "4px",
+              width: `${progress}%`,
+              transition: "width 0.7s ease",
+            }}
           />
         </div>
-
-        <p className="text-sm text-gray-500 dark:text-gray-400">
-          {progress}% complete
-        </p>
-
-        {/* Stages */}
-        <div className="mt-10 text-left space-y-3">
-          {[
-            { pct: 10, label: "Cloning repository" },
-            { pct: 30, label: "Static analysis" },
-            { pct: 60, label: "Analyzing hub files" },
-            { pct: 80, label: "Analyzing clusters" },
-            { pct: 90, label: "Generating architecture" },
-            { pct: 100, label: "Completed" },
-          ].map((s) => (
-            <div key={s.label} className="flex items-center gap-3">
-              <div
-                className={`w-5 h-5 rounded-full flex items-center justify-center text-xs
-                ${
-                  progress >= s.pct
-                    ? "bg-blue-600 text-white"
-                    : "bg-gray-200 dark:bg-gray-800 text-gray-400"
-                }`}
-              >
-                {progress >= s.pct ? "✓" : ""}
-              </div>
-              <span
-                className={`text-sm ${progress >= s.pct ? "text-gray-900 dark:text-gray-100" : "text-gray-400"}`}
-              >
-                {s.label}
-              </span>
-            </div>
-          ))}
+        <div
+          style={{
+            color: "#8b949e",
+            fontSize: "12px",
+            textAlign: "right",
+            marginBottom: "32px",
+          }}
+        >
+          {progress}%
         </div>
 
-        {error && <p className="mt-6 text-red-500 text-sm">{error}</p>}
+        {/* Stage checklist */}
+        <div style={{ display: "flex", flexDirection: "column", gap: "12px" }}>
+          {STAGES.map((s) => {
+            const done = progress >= s.pct;
+            return (
+              <div
+                key={s.label}
+                style={{ display: "flex", alignItems: "center", gap: "12px" }}
+              >
+                <div
+                  style={{
+                    width: "18px",
+                    height: "18px",
+                    borderRadius: "50%",
+                    flexShrink: 0,
+                    background: done ? "#238636" : "#21262d",
+                    border: `0.5px solid ${done ? "#2ea043" : "#30363d"}`,
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                  }}
+                >
+                  {done && (
+                    <svg width="10" height="10" viewBox="0 0 10 10" fill="none">
+                      <path
+                        d="M2 5l2 2 4-4"
+                        stroke="#fff"
+                        strokeWidth="1.5"
+                        strokeLinecap="round"
+                      />
+                    </svg>
+                  )}
+                </div>
+                <span
+                  style={{
+                    fontSize: "13px",
+                    color: done ? "#e6edf3" : "#484f58",
+                  }}
+                >
+                  {s.label}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+
+        {error && (
+          <div
+            style={{
+              marginTop: "24px",
+              background: "#1c1317",
+              border: "0.5px solid #6e2b2b",
+              borderRadius: "6px",
+              padding: "10px 14px",
+              color: "#f85149",
+              fontSize: "13px",
+            }}
+          >
+            {error}
+          </div>
+        )}
       </div>
     </div>
   );

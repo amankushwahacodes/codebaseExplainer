@@ -105,9 +105,19 @@ const findRelevantHubs = (hubAnalysis, question) => {
   return scored.length >= 2 ? scored : hubAnalysis.slice(0, 2);
 };
 
+// ── Content Finder ────────────────────────────────────────────────────────────
+
+const findHubContent = (hubContents, relevantHubs) => {
+  if (!hubContents || !hubContents.length) return null;
+  const topHub = relevantHubs[0];
+  if (!topHub) return null;
+  const match = hubContents.find(h => h.file === topHub.file);
+  return match ? match.content : null;
+};
+
 // ── Context Builder ───────────────────────────────────────────────────────────
 
-const buildContext = (repo, relevantHubs) => {
+const buildContext = (repo, relevantHubs, topHubContent = null) => {
   const arch = repo.architecture || {};
 
   const hubContext = relevantHubs
@@ -123,6 +133,16 @@ Exports: ${(hub.keyExports || []).join(", ")}
     )
     .join("\n\n---\n\n");
 
+  const contentSection = topHubContent
+    ? `
+
+Top Relevant File Content (${relevantHubs[0]?.file}):
+\`\`\`
+${topHubContent}
+\`\`\`
+`
+    : "";
+
   return `
 Project: ${repo.name}
 Type: ${arch.projectType || "unknown"}
@@ -131,6 +151,7 @@ Data Flow: ${(arch.dataFlow || "").slice(0, 400)}
 
 Relevant Modules:
 ${hubContext}
+${contentSection}
 `.trim();
 };
 
@@ -149,17 +170,17 @@ ${recent.map((m) => `${m.role === "user" ? "User" : "Assistant"}: ${m.content}`)
 };
 
 // ── Main Chat Function ────────────────────────────────────────────────────────
-
 export const chatWithRepo = async (repo, question, history = []) => {
   const relevantHubs = findRelevantHubs(repo.hubAnalysis || [], question);
-  const context = buildContext(repo, relevantHubs);
+  const topHubContent = findHubContent(repo.hubContents || [], relevantHubs); // 👈
+  const context = buildContext(repo, relevantHubs, topHubContent); // 👈
   const conversationHistory = formatHistory(history);
 
   const prompt = `
 You are answering questions about a software repository.
-Use the provided architecture and module summaries to answer.
+Use the provided architecture, module summaries, and file content to answer.
 If the answer depends on specific modules, mention them by file name.
-Keep your answer clear and concise — max 150 words.
+Keep your answer clear and concise — max 200 words.
 If you can't find the answer in the context, say so honestly.
 
 Repository Context:

@@ -11,7 +11,7 @@ import {
 } from "../services/aiAnalyzer.js";
 
 const connection = {
-  host: "localhost",
+  host: "localhost",  
   port: 6379,
 };
 
@@ -82,6 +82,11 @@ export const repoWorker = new Worker(
         clusterAnalysis,
         architecture,
         stats: { totalScanned, totalSelected },
+        hubContents: hubs.slice(0, 10).map((h) => ({
+          // 👈 add this
+          file: h.file,
+          content: h.content.slice(0, 3000),
+        })),
       });
 
       await job.updateProgress({ percent: 100, stage: "Completed" });
